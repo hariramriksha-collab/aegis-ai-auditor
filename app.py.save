@@ -1,0 +1,91 @@
+import streamlit as st
+import subprocess
+import requests
+from google import genai
+
+# पेज सेटअप
+st.set_page_config(page_title="AI Cyber Shield", page_icon="🛡️", layout="wide")
+st.title("🛡️ AI Auto-Pentester & Security Auditor")
+st.write("किसी भी वेबसाइट की सुरक्षा कमज़ोरियाँ स्कैन करें और AI से तुरंत फिक्स कोड पाएं।")
+
+# अपनी API Key यहाँ डालें
+API_KEY = "AQ.Ab8RN6I2t0dMHUjsNPAnUHVdCQd3Z9SCm73DjBF4N_7fKbcwVA"
+client = genai.Client(api_key=API_KEY)
+
+def check_security_headers(url):
+    try:
+        response = requests.get(url, timeout=10)
+        headers = response.headers
+        important_headers = [
+            "Strict-Transport-Security",
+            "Content-Security-Policy",
+            "X-Frame-Options",
+            "X-Content-Type-Options",
+            "Referrer-Policy"
+        ]
+        report = []
+        for h in important_headers:
+            if h in headers:
+                report.append(f"PRESENT: {h} -> {headers[h]}")
+            else:
+                report.append(f"MISSING: {h}")
+        return "\n".join(report)
+    except Exception as e:
+        return f"Header check failed: {e}"
+
+def run_nmap_scan(domain):
+    try:
+        result = subprocess.run(
+            ["nmap", "-F", domain],
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+        return result.stdout
+    except Exception as e:
+        return f"Nmap scan failed: {e}"
+
+def generate_ai_report(domain, headers_data, nmap_data):
+    prompt = f"""
+    You are an expert Cybersecurity Consultant. Analyze the following scan results for '{domain}' and generate a clean report in simple Hinglish.
+
+    --- HTTP SECURITY HEADERS ---
+    {headers_data}
+
+    --- NMAP PORT SCAN ---
+    {nmap_data}
+
+    Provide:
+    1. Overall Security Risk Score (out of 10).
+    2. Key Vulnerabilities / Missing Protections (with High/Medium/Low risk tags).
+    3. Exact configuration code (Nginx/Apache) to fix missing headers.
+    """
+    response = client.models.generate_content(
+        model="model="gemini-3.5-flash-lite",
+        contents=prompt,
+    )
+    return response.text
+
+# वेबसाइट का यूज़र इंटरफ़ेस
+domain = st.text_input("टारगेट डोमेन डालें (केवल कानूनी टेस्टिंग के लिए):", placeholder="scanme.nmap.org")
+
+if st.button("🚀 Start AI Security Scan"):
+    if domain:
+        with st.spinner(f"'{domain}' को स्कैन किया जा रहा है... कृपया प्रतीक्षा करें..."):
+            headers_res = check_security_headers(f"http://{domain.strip()}")
+            nmap_res = run_nmap_scan(domain.strip())
+            ai_report = generate_ai_report(domain.strip(), headers_res, nmap_res)
+        
+        st.success("स्कैन पूरा हो गया!")
+        st.markdown("### 📋 AI Security Audit Report")
+        st.markdown(ai_report)
+        
+        # डाउनलोड बटन
+        st.download_button(
+            label="📥 रिपोर्ट डाउनलोड करें (.txt)",
+            data=ai_report,
+            file_name=f"{domain}_security_report.txt",
+            mime="text/plain"
+        )
+    else:
+        st.warning("कृपया पहले कोई डोमेन नाम डालें।")
