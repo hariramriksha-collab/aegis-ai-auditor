@@ -8,7 +8,7 @@ from datetime import datetime
 from fpdf import FPDF
 from google import genai
 
-# 1. पेज कॉन्फ़िगरेशन (Global Enterprise Look)
+# 1. पेज कॉन्फ़िगरेशन
 st.set_page_config(page_title="AegisAI | Enterprise Security Auditor", page_icon="🛡️", layout="wide")
 
 st.title("🛡️ AegisAI — Autonomous Web Security & Compliance Auditor")
@@ -83,7 +83,7 @@ def run_nmap_scan(domain):
     except Exception as e:
         return f"Nmap scan unavailable: {e}"
 
-# 7. AI Executive Audit Report (Global English)
+# 7. AI Executive Audit Report
 def generate_ai_report(domain, ssl_data, headers_data, nmap_data):
     prompt = f"""
     You are a Senior Principal Cybersecurity Auditor preparing an executive report for an international client for the domain '{domain}'.
@@ -110,10 +110,9 @@ def generate_ai_report(domain, ssl_data, headers_data, nmap_data):
     )
     return response.text
 
-# 8. 100% Corporate Clean PDF Generator (बिना ** या ### के)
+# 8. Crash-Proof Corporate Clean PDF Generator
 class CorporatePDF(FPDF):
     def header(self):
-        # डार्क नेवी कॉर्पोरेट हेडर बैनर
         self.set_fill_color(15, 23, 42)
         self.rect(0, 0, 210, 28, 'F')
         self.set_text_color(255, 255, 255)
@@ -136,11 +135,12 @@ def create_corporate_pdf(domain, report_text):
     pdf = CorporatePDF()
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
+    page_width = 190  # A4 में बाएँ-दाएँ 10mm मार्जिन के बाद सुरक्षित चौड़ाई
 
     # टारगेट इन्फो बॉक्स
     pdf.set_fill_color(241, 245, 249)
     pdf.set_draw_color(203, 213, 225)
-    pdf.rect(10, 32, 190, 18, 'FD')
+    pdf.rect(10, 32, page_width, 18, 'FD')
     pdf.set_xy(14, 34)
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(15, 23, 42)
@@ -153,51 +153,49 @@ def create_corporate_pdf(domain, report_text):
 
     in_code_block = False
     for raw_line in report_text.split("\n"):
-        # गैर-ASCII अक्षरों को साफ करें
         line = raw_line.encode('latin-1', 'replace').decode('latin-1')
         stripped = line.strip()
 
-        # कोड ब्लॉक (```) को ग्रे बॉक्स में दिखाएं
         if stripped.startswith("```"):
             in_code_block = not in_code_block
             pdf.ln(2)
             continue
 
+        pdf.set_x(10)
+
         if in_code_block:
             pdf.set_fill_color(243, 244, 246)
             pdf.set_text_color(30, 41, 59)
-            pdf.set_font("Courier", size=8.5)
-            pdf.multi_cell(0, 5, "  " + line, fill=True)
+            pdf.set_font("Courier", size=8)
+            safe_code = ("  " + line) if line.strip() else " "
+            pdf.multi_cell(page_width, 5, safe_code, fill=True, wrapmode="CHAR")
             continue
 
         if not stripped:
             pdf.ln(3)
             continue
 
-        # सभी ** और ` चिह्न हटाएं
         clean_line = stripped.replace("**", "").replace("`", "")
 
-        # हेडिंग्स (#, ##, ###) को नेवी ब्लू बोल्ड हेडिंग बनाएं
         if stripped.startswith("#"):
             heading_text = re.sub(r"^#+\s*", "", clean_line)
             pdf.ln(3)
+            pdf.set_x(10)
             pdf.set_font("Helvetica", "B", 12)
             pdf.set_text_color(15, 76, 129)
-            pdf.multi_cell(0, 7, heading_text)
+            pdf.multi_cell(page_width, 7, heading_text, wrapmode="CHAR")
             pdf.set_draw_color(15, 76, 129)
             pdf.line(10, pdf.get_y(), 200, pdf.get_y())
             pdf.ln(2)
-        # बुलेट पॉइंट्स (* या -) को साफ बुलेट में बदलें
         elif stripped.startswith(("* ", "- ")):
             bullet_text = "  -  " + clean_line[2:].strip()
             pdf.set_font("Helvetica", size=10)
             pdf.set_text_color(30, 41, 59)
-            pdf.multi_cell(0, 5.5, bullet_text)
-        # सामान्य पैराग्राफ
+            pdf.multi_cell(page_width, 5.5, bullet_text, wrapmode="CHAR")
         else:
             pdf.set_font("Helvetica", size=10)
             pdf.set_text_color(30, 41, 59)
-            pdf.multi_cell(0, 5.5, clean_line)
+            pdf.multi_cell(page_width, 5.5, clean_line, wrapmode="CHAR")
 
     return bytes(pdf.output())
 
