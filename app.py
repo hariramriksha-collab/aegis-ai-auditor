@@ -70,7 +70,7 @@ def check_security_headers(domain):
             continue
     return "Failed to fetch HTTP headers."
 
-# 6. नया फीचर 1: Passive Subdomain Discovery (via crt.sh)
+# 6. Passive Subdomain Discovery (via crt.sh)
 def discover_subdomains(domain):
     try:
         url = f"https://crt.sh%.{domain}&output=json"
@@ -93,10 +93,9 @@ def discover_subdomains(domain):
     except Exception as e:
         return f"Subdomain lookup skipped: {str(e)}"
 
-# 7. नया फीचर 2: Email Spoofing & Phishing Security Check (SPF & DMARC)
+# 7. Email Spoofing & Phishing Security Check (SPF & DMARC)
 def check_email_security(domain):
     results = []
-    # SPF Check via Google DNS-over-HTTPS
     try:
         spf_resp = requests.get(f"https://dns.google{domain}&type=TXT", timeout=6).json()
         spf_records = [ans["data"] for ans in spf_resp.get("Answer", []) if "v=spf1" in ans.get("data", "").lower()]
@@ -107,7 +106,6 @@ def check_email_security(domain):
     except Exception:
         results.append("SPF lookup failed.")
 
-    # DMARC Check via Google DNS-over-HTTPS
     try:
         dmarc_resp = requests.get(f"https://dns.google.{domain}&type=TXT", timeout=6).json()
         dmarc_records = [ans["data"] for ans in dmarc_resp.get("Answer", []) if "v=dmarc1" in ans.get("data", "").lower()]
@@ -259,3 +257,6 @@ col1, col2 = st.columns([2, 1])
 with col1:
     raw_domain = st.text_input("Target Domain (e.g., example.com):", placeholder="scanme.nmap.org")
 with col2:
+    st.info("🔒 **Zero-Storage Policy:** Scan data is processed in memory and never stored.")
+
+authorized = st.checkbox(
