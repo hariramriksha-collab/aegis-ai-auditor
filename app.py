@@ -9,10 +9,10 @@ from fpdf import FPDF
 from google import genai
 
 # 1. पेज कॉन्फ़िगरेशन
-st.set_page_config(page_title="AegisAI | Enterprise Security Auditor", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="AegisAI v1.2 | Enterprise Security Auditor", page_icon="🛡️", layout="wide")
 
-st.title("🛡️ AegisAI — Autonomous Web Security & Compliance Auditor")
-st.markdown("**AI-Powered Attack Surface Analysis, SSL Inspection & Remediation Engine for Modern Businesses.**")
+st.title("🛡️ AegisAI — Autonomous Web & Attack Surface Auditor (v1.2)")
+st.markdown("**AI-Powered Attack Surface Discovery, SSL/Header Inspection, Email Spoofing Defense & Remediation Engine.**")
 st.divider()
 
 # 2. सुरक्षित API Key लोडिंग
@@ -70,7 +70,57 @@ def check_security_headers(domain):
             continue
     return "Failed to fetch HTTP headers."
 
-# 6. Nmap Fast Port Scan
+# 6. नया फीचर 1: Passive Subdomain Discovery (via crt.sh)
+def discover_subdomains(domain):
+    try:
+        url = f"https://crt.sh%.{domain}&output=json"
+        resp = requests.get(url, timeout=12)
+        if resp.status_code == 200:
+            data = resp.json()
+            subdomains = set()
+            for entry in data:
+                name_val = entry.get("name_value", "")
+                for sub in name_val.split("\n"):
+                    clean_sub = sub.strip().lower().replace("*.", "")
+                    if clean_sub.endswith(domain) and clean_sub != domain:
+                        subdomains.add(clean_sub)
+            sorted_subs = sorted(list(subdomains))
+            if sorted_subs:
+                sample = ", ".join(sorted_subs[:15])
+                return f"Total Public Subdomains Found: {len(sorted_subs)} | Exposed Examples: {sample}"
+            return "No public subdomains indexed in Certificate Transparency logs."
+        return "Subdomain lookup service busy; skipped."
+    except Exception as e:
+        return f"Subdomain lookup skipped: {str(e)}"
+
+# 7. नया फीचर 2: Email Spoofing & Phishing Security Check (SPF & DMARC)
+def check_email_security(domain):
+    results = []
+    # SPF Check via Google DNS-over-HTTPS
+    try:
+        spf_resp = requests.get(f"https://dns.google{domain}&type=TXT", timeout=6).json()
+        spf_records = [ans["data"] for ans in spf_resp.get("Answer", []) if "v=spf1" in ans.get("data", "").lower()]
+        if spf_records:
+            results.append(f"SPF RECORD PRESENT: {spf_records[0]}")
+        else:
+            results.append("SPF RECORD MISSING: Domain vulnerable to email spoofing.")
+    except Exception:
+        results.append("SPF lookup failed.")
+
+    # DMARC Check via Google DNS-over-HTTPS
+    try:
+        dmarc_resp = requests.get(f"https://dns.google.{domain}&type=TXT", timeout=6).json()
+        dmarc_records = [ans["data"] for ans in dmarc_resp.get("Answer", []) if "v=dmarc1" in ans.get("data", "").lower()]
+        if dmarc_records:
+            results.append(f"DMARC RECORD PRESENT: {dmarc_records[0]}")
+        else:
+            results.append("DMARC RECORD MISSING: No anti-phishing enforcement policy detected.")
+    except Exception:
+        results.append("DMARC lookup failed.")
+
+    return "\n".join(results)
+
+# 8. Nmap Fast Port Scan
 def run_nmap_scan(domain):
     try:
         result = subprocess.run(
@@ -83,11 +133,11 @@ def run_nmap_scan(domain):
     except Exception as e:
         return f"Nmap scan unavailable: {e}"
 
-# 7. AI Executive Audit Report
-def generate_ai_report(domain, ssl_data, headers_data, nmap_data):
+# 9. AI Executive Audit Report
+def generate_ai_report(domain, ssl_data, headers_data, subdomain_data, email_data, nmap_data):
     prompt = f"""
-    You are a Senior Principal Cybersecurity Auditor preparing an executive report for an international client for the domain '{domain}'.
-    Write a crisp, authoritative, boardroom-ready security audit report in professional English.
+    You are a Senior Principal Cybersecurity Auditor preparing a boardroom-ready executive audit report for an international client for the domain '{domain}'.
+    Write a crisp, authoritative security report in professional English.
 
     --- SSL/TLS CERTIFICATE STATUS ---
     {ssl_data}
@@ -95,14 +145,20 @@ def generate_ai_report(domain, ssl_data, headers_data, nmap_data):
     --- HTTP SECURITY HEADERS ---
     {headers_data}
 
+    --- PASSIVE SUBDOMAIN ATTACK SURFACE ---
+    {subdomain_data}
+
+    --- EMAIL ANTI-SPOOFING SECURITY (SPF/DMARC) ---
+    {email_data}
+
     --- NMAP OPEN PORTS SCAN ---
     {nmap_data}
 
     Structure the report clearly with:
     1. Executive Summary & Overall Security Score (0-100).
-    2. Critical & High-Risk Findings (if any).
-    3. Medium & Low-Risk Findings (Missing Security Headers / Exposed Services).
-    4. Actionable Remediation Code (Exact Nginx and Apache configuration snippets to patch issues).
+    2. Critical & High-Risk Findings (Exposed Ports, SSL Issues, or Missing Email Anti-Spoofing).
+    3. Attack Surface & Medium/Low-Risk Findings (Subdomains & Missing HTTP Security Headers).
+    4. Actionable Remediation Code (Exact Nginx, Apache, and DNS TXT records for SPF/DMARC to patch all issues).
     """
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -110,7 +166,7 @@ def generate_ai_report(domain, ssl_data, headers_data, nmap_data):
     )
     return response.text
 
-# 8. Crash-Proof Corporate Clean PDF Generator
+# 10. Crash-Proof Corporate Clean PDF Generator
 class CorporatePDF(FPDF):
     def header(self):
         self.set_fill_color(15, 23, 42)
@@ -122,22 +178,21 @@ class CorporatePDF(FPDF):
         self.set_font("Helvetica", "", 9)
         self.set_text_color(148, 163, 184)
         self.set_x(12)
-        self.cell(0, 5, "CONFIDENTIAL EXECUTIVE ASSESSMENT  |  ZERO-STORAGE ARCHITECTURE", ln=True)
+        self.cell(0, 5, "CONFIDENTIAL EXECUTIVE ASSESSMENT  |  ATTACK SURFACE & REMEDIATION REPORT", ln=True)
         self.ln(10)
 
     def footer(self):
         self.set_y(-15)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(120, 120, 120)
-        self.cell(0, 10, f"Generated by AegisAI Autonomous Auditor  |  Confidential  |  Page {self.page_no()}", align="C")
+        self.cell(0, 10, f"Generated by AegisAI v1.2 Autonomous Auditor  |  Confidential  |  Page {self.page_no()}", align="C")
 
 def create_corporate_pdf(domain, report_text):
     pdf = CorporatePDF()
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
-    page_width = 190  # A4 में बाएँ-दाएँ 10mm मार्जिन के बाद सुरक्षित चौड़ाई
+    page_width = 190
 
-    # टारगेट इन्फो बॉक्स
     pdf.set_fill_color(241, 245, 249)
     pdf.set_draw_color(203, 213, 225)
     pdf.rect(10, 32, page_width, 18, 'FD')
@@ -148,7 +203,7 @@ def create_corporate_pdf(domain, report_text):
     pdf.set_x(14)
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(71, 85, 105)
-    pdf.cell(0, 6, f"Assessment Date: {datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC')}  |  Status: Completed", ln=True)
+    pdf.cell(0, 6, f"Assessment Date: {datetime.utcnow().strftime('%B %d, %Y at %H:%M UTC')}  |  Modules: SSL, Headers, Subdomains, SPF/DMARC, Ports", ln=True)
     pdf.ln(8)
 
     in_code_block = False
@@ -199,40 +254,8 @@ def create_corporate_pdf(domain, report_text):
 
     return bytes(pdf.output())
 
-# 9. UI & Legal Authorization Gate
+# 11. UI & Legal Authorization Gate
 col1, col2 = st.columns([2, 1])
 with col1:
     raw_domain = st.text_input("Target Domain (e.g., example.com):", placeholder="scanme.nmap.org")
 with col2:
-    st.info("🔒 **Zero-Storage Policy:** Scan data is processed in memory and never stored.")
-
-authorized = st.checkbox(
-    "I legally own this domain or have explicit written authorization from the owner to perform this non-intrusive security assessment."
-)
-
-if st.button("🚀 Run Enterprise Security Audit", type="primary"):
-    clean_domain = raw_domain.strip().replace("https://", "").replace("http://", "").split("/")[0]
-    
-    if not clean_domain:
-        st.warning("Please enter a valid domain name.")
-    elif not authorized:
-        st.error("⚖️ Legal Compliance Required: Please confirm authorization before scanning.")
-    elif not is_valid_domain(clean_domain):
-        st.error(f"❌ DNS Resolution Failed: '{clean_domain}' is not a valid or live domain. API credits saved!")
-    else:
-        with st.spinner(f"Auditing '{clean_domain}' (SSL, Security Headers, Attack Surface & AI Remediation)..."):
-            ssl_res = check_ssl_certificate(clean_domain)
-            headers_res = check_security_headers(clean_domain)
-            nmap_res = run_nmap_scan(clean_domain)
-            ai_report = generate_ai_report(clean_domain, ssl_res, headers_res, nmap_res)
-        
-        st.success("✅ Enterprise Security Audit Completed!")
-        st.markdown(ai_report)
-        
-        pdf_bytes = create_corporate_pdf(clean_domain, ai_report)
-        st.download_button(
-            label="📄 Download Corporate Executive PDF Report",
-            data=pdf_bytes,
-            file_name=f"{clean_domain}_Executive_Security_Audit.pdf",
-            mime="application/pdf"
-        )
