@@ -67,8 +67,7 @@ def check_security_headers(domain):
 
 def discover_subdomains(domain):
     try:
-        url = "https://crt.sh%." + domain + "&output=json"
-        resp = requests.get(url, timeout=12)
+        resp = requests.get("https://crt.sh", params={"q": f"%.{domain}", "output": "json"}, timeout=12)
         if resp.status_code == 200:
             data = resp.json()
             subdomains = set()
@@ -90,8 +89,7 @@ def discover_subdomains(domain):
 def check_email_security(domain):
     results = []
     try:
-        spf_url = "https://dns.google" + domain + "&type=TXT"
-        spf_resp = requests.get(spf_url, timeout=6).json()
+        spf_resp = requests.get("https://dns.google", params={"name": domain, "type": "TXT"}, timeout=6).json()
         spf_records = [ans["data"] for ans in spf_resp.get("Answer", []) if "v=spf1" in ans.get("data", "").lower()]
         if spf_records:
             results.append(f"SPF RECORD PRESENT: {spf_records[0]}")
@@ -101,8 +99,7 @@ def check_email_security(domain):
         results.append("SPF lookup failed.")
 
     try:
-        dmarc_url = "https://dns.google." + domain + "&type=TXT"
-        dmarc_resp = requests.get(dmarc_url, timeout=6).json()
+        dmarc_resp = requests.get("https://dns.google", params={"name": f"_dmarc.{domain}", "type": "TXT"}, timeout=6).json()
         dmarc_records = [ans["data"] for ans in dmarc_resp.get("Answer", []) if "v=dmarc1" in ans.get("data", "").lower()]
         if dmarc_records:
             results.append(f"DMARC RECORD PRESENT: {dmarc_records[0]}")
@@ -112,8 +109,7 @@ def check_email_security(domain):
         results.append("DMARC lookup failed.")
 
     return "\n".join(results)
-
-def run_nmap_scan(domain):
+    def run_nmap_scan(domain):
     try:
         result = subprocess.run(
             ["nmap", "-F", domain],
@@ -243,3 +239,28 @@ with col2:
 authorized = st.checkbox("I legally own this domain or have explicit written authorization from the owner to perform this non-intrusive security assessment.")
 
 if st.button("🚀 Run Enterprise Security Audit", type="primary"):
+    clean_domain = raw_domain.strip().replace("https://", "").replace("http://", "").split("/")[0]
+    if not clean_domain:
+        st.warning("Please enter a valid domain name.")
+    elif not authorized:
+        st.error("⚖️ Legal Compliance Required: Please confirm authorization before scanning.")
+    elif not is_valid_domain(clean_domain):
+        st.error(f"❌ DNS Resolution Failed: '{clean_domain}' is not a valid or live domain. API credits saved!")
+    else:
+        with st.spinner(f"Auditing '{clean_domain}' (SSL, Headers, Subdomains, Email SPF/DMARC, Ports & AI Remediation)..."):
+            ssl_res = check_ssl_certificate(clean_domain)
+            headers_res = check_security_headers(clean_domain)
+            subdomain_res = discover_subdomains(clean_domain)
+            email_res = check_email_security(clean_domain)
+            nmap_res = run_nmap_scan(clean_domain)
+            ai_report = generate_ai_report(clean_domain, ssl_res, headers_res, subdomain_res, email_res, nmap_res)
+        st.success("✅ Enterprise Security Audit Completed!")
+        st.markdown(ai_report)
+        pdf_bytes = create_corporate_pdf(clean_domain, ai_report)
+        st.download_button(
+            label="📄 Download Corporate Executive PDF Report",
+            data=pdf_bytes,
+            file_name=f"{clean_domain}_Executive_Security_Audit.pdf",
+            mime="application/pdf"
+        )
+
