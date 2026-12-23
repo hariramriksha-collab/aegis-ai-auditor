@@ -8,14 +8,12 @@ from datetime import datetime
 from fpdf import FPDF
 from google import genai
 
-# 1. पेज कॉन्फ़िगरेशन
 st.set_page_config(page_title="AegisAI v1.2 | Enterprise Security Auditor", page_icon="🛡️", layout="wide")
 
 st.title("🛡️ AegisAI — Autonomous Web & Attack Surface Auditor (v1.2)")
 st.markdown("**AI-Powered Attack Surface Discovery, SSL/Header Inspection, Email Spoofing Defense & Remediation Engine.**")
 st.divider()
 
-# 2. सुरक्षित API Key लोडिंग
 try:
     API_KEY = st.secrets["GEMINI_API_KEY"]
 except Exception:
@@ -23,7 +21,6 @@ except Exception:
 
 client = genai.Client(api_key=API_KEY)
 
-# 3. Domain Validation
 def is_valid_domain(domain):
     try:
         socket.gethostbyname(domain)
@@ -31,7 +28,6 @@ def is_valid_domain(domain):
     except socket.gaierror:
         return False
 
-# 4. SSL/TLS Certificate Checker
 def check_ssl_certificate(domain):
     try:
         context = ssl.create_default_context()
@@ -45,7 +41,6 @@ def check_ssl_certificate(domain):
     except Exception as e:
         return f"SSL ISSUE / NO HTTPS: {str(e)}"
 
-# 5. HTTP Security Headers Check
 def check_security_headers(domain):
     for protocol in ["https://", "http://"]:
         try:
@@ -70,7 +65,6 @@ def check_security_headers(domain):
             continue
     return "Failed to fetch HTTP headers."
 
-# 6. Passive Subdomain Discovery (via crt.sh)
 def discover_subdomains(domain):
     try:
         url = f"https://crt.sh%.{domain}&output=json"
@@ -93,7 +87,6 @@ def discover_subdomains(domain):
     except Exception as e:
         return f"Subdomain lookup skipped: {str(e)}"
 
-# 7. Email Spoofing & Phishing Security Check (SPF & DMARC)
 def check_email_security(domain):
     results = []
     try:
@@ -118,7 +111,6 @@ def check_email_security(domain):
 
     return "\n".join(results)
 
-# 8. Nmap Fast Port Scan
 def run_nmap_scan(domain):
     try:
         result = subprocess.run(
@@ -131,7 +123,6 @@ def run_nmap_scan(domain):
     except Exception as e:
         return f"Nmap scan unavailable: {e}"
 
-# 9. AI Executive Audit Report
 def generate_ai_report(domain, ssl_data, headers_data, subdomain_data, email_data, nmap_data):
     prompt = f"""
     You are a Senior Principal Cybersecurity Auditor preparing a boardroom-ready executive audit report for an international client for the domain '{domain}'.
@@ -164,7 +155,6 @@ def generate_ai_report(domain, ssl_data, headers_data, subdomain_data, email_dat
     )
     return response.text
 
-# 10. Crash-Proof Corporate Clean PDF Generator
 class CorporatePDF(FPDF):
     def header(self):
         self.set_fill_color(15, 23, 42)
@@ -252,11 +242,16 @@ def create_corporate_pdf(domain, report_text):
 
     return bytes(pdf.output())
 
-# 11. UI & Legal Authorization Gate
 col1, col2 = st.columns([2, 1])
 with col1:
     raw_domain = st.text_input("Target Domain (e.g., example.com):", placeholder="scanme.nmap.org")
 with col2:
     st.info("🔒 **Zero-Storage Policy:** Scan data is processed in memory and never stored.")
 
-authorized = st.checkbox(
+authorized = st.checkbox("I legally own this domain or have explicit written authorization from the owner to perform this non-intrusive security assessment.")
+
+if st.button("🚀 Run Enterprise Security Audit", type="primary"):
+    clean_domain = raw_domain.strip().replace("https://", "").replace("http://", "").split("/")[0]
+    if not clean_domain:
+        st.warning("Please enter a valid domain name.")
+    elif not authorized:
