@@ -67,7 +67,7 @@ def check_security_headers(domain):
 
 def discover_subdomains(domain):
     try:
-        url = f"https://crt.sh%.{domain}&output=json"
+        url = "https://crt.sh%." + domain + "&output=json"
         resp = requests.get(url, timeout=12)
         if resp.status_code == 200:
             data = resp.json()
@@ -90,7 +90,8 @@ def discover_subdomains(domain):
 def check_email_security(domain):
     results = []
     try:
-        spf_resp = requests.get(f"https://dns.google{domain}&type=TXT", timeout=6).json()
+        spf_url = "https://dns.google" + domain + "&type=TXT"
+        spf_resp = requests.get(spf_url, timeout=6).json()
         spf_records = [ans["data"] for ans in spf_resp.get("Answer", []) if "v=spf1" in ans.get("data", "").lower()]
         if spf_records:
             results.append(f"SPF RECORD PRESENT: {spf_records[0]}")
@@ -100,7 +101,8 @@ def check_email_security(domain):
         results.append("SPF lookup failed.")
 
     try:
-        dmarc_resp = requests.get(f"https://dns.google.{domain}&type=TXT", timeout=6).json()
+        dmarc_url = "https://dns.google." + domain + "&type=TXT"
+        dmarc_resp = requests.get(dmarc_url, timeout=6).json()
         dmarc_records = [ans["data"] for ans in dmarc_resp.get("Answer", []) if "v=dmarc1" in ans.get("data", "").lower()]
         if dmarc_records:
             results.append(f"DMARC RECORD PRESENT: {dmarc_records[0]}")
@@ -124,31 +126,20 @@ def run_nmap_scan(domain):
         return f"Nmap scan unavailable: {e}"
 
 def generate_ai_report(domain, ssl_data, headers_data, subdomain_data, email_data, nmap_data):
-    prompt = f"""
-    You are a Senior Principal Cybersecurity Auditor preparing a boardroom-ready executive audit report for an international client for the domain '{domain}'.
-    Write a crisp, authoritative security report in professional English.
-
-    --- SSL/TLS CERTIFICATE STATUS ---
-    {ssl_data}
-
-    --- HTTP SECURITY HEADERS ---
-    {headers_data}
-
-    --- PASSIVE SUBDOMAIN ATTACK SURFACE ---
-    {subdomain_data}
-
-    --- EMAIL ANTI-SPOOFING SECURITY (SPF/DMARC) ---
-    {email_data}
-
-    --- NMAP OPEN PORTS SCAN ---
-    {nmap_data}
-
-    Structure the report clearly with:
-    1. Executive Summary & Overall Security Score (0-100).
-    2. Critical & High-Risk Findings (Exposed Ports, SSL Issues, or Missing Email Anti-Spoofing).
-    3. Attack Surface & Medium/Low-Risk Findings (Subdomains & Missing HTTP Security Headers).
-    4. Actionable Remediation Code (Exact Nginx, Apache, and DNS TXT records for SPF/DMARC to patch all issues).
-    """
+    prompt = (
+        f"You are a Senior Principal Cybersecurity Auditor preparing a boardroom-ready executive audit report for an international client for the domain '{domain}'.\n"
+        "Write a crisp, authoritative security report in professional English.\n\n"
+        f"--- SSL/TLS CERTIFICATE STATUS ---\n{ssl_data}\n\n"
+        f"--- HTTP SECURITY HEADERS ---\n{headers_data}\n\n"
+        f"--- PASSIVE SUBDOMAIN ATTACK SURFACE ---\n{subdomain_data}\n\n"
+        f"--- EMAIL ANTI-SPOOFING SECURITY (SPF/DMARC) ---\n{email_data}\n\n"
+        f"--- NMAP OPEN PORTS SCAN ---\n{nmap_data}\n\n"
+        "Structure the report clearly with:\n"
+        "1. Executive Summary & Overall Security Score (0-100).\n"
+        "2. Critical & High-Risk Findings (Exposed Ports, SSL Issues, or Missing Email Anti-Spoofing).\n"
+        "3. Attack Surface & Medium/Low-Risk Findings (Subdomains & Missing HTTP Security Headers).\n"
+        "4. Actionable Remediation Code (Exact Nginx, Apache, and DNS TXT records for SPF/DMARC to patch all issues)."
+    )
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
         contents=prompt,
@@ -195,11 +186,12 @@ def create_corporate_pdf(domain, report_text):
     pdf.ln(8)
 
     in_code_block = False
+    code_fence = chr(96) * 3
     for raw_line in report_text.split("\n"):
         line = raw_line.encode('latin-1', 'replace').decode('latin-1')
         stripped = line.strip()
 
-        if stripped.startswith("```"):
+        if stripped.startswith(code_fence):
             in_code_block = not in_code_block
             pdf.ln(2)
             continue
@@ -218,7 +210,7 @@ def create_corporate_pdf(domain, report_text):
             pdf.ln(3)
             continue
 
-        clean_line = stripped.replace("**", "").replace("`", "")
+        clean_line = stripped.replace("**", "").replace(chr(96), "")
 
         if stripped.startswith("#"):
             heading_text = re.sub(r"^#+\s*", "", clean_line)
@@ -251,7 +243,3 @@ with col2:
 authorized = st.checkbox("I legally own this domain or have explicit written authorization from the owner to perform this non-intrusive security assessment.")
 
 if st.button("🚀 Run Enterprise Security Audit", type="primary"):
-    clean_domain = raw_domain.strip().replace("https://", "").replace("http://", "").split("/")[0]
-    if not clean_domain:
-        st.warning("Please enter a valid domain name.")
-    elif not authorized:
